@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(18, 18, 18, 24)
@@ -120,6 +121,18 @@ class MainActivity : ComponentActivity() {
         body.addView(label("Version 1.1.0 • Android MVP", 12, Color.GRAY))
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        } catch (error: Throwable) {
+            val details = android.util.Log.getStackTraceString(error)
+            android.util.Log.e("CartoonAudioStudio", "STARTUP_CRASH", error)
+            val crashView = TextView(this).apply {
+                text = "Cartoon Audio Studio startup error\\n\\n" + error.javaClass.name + ": " + (error.message ?: "No message") + "\\n\\n" + details
+                textSize = 13f
+                setTextColor(Color.BLACK)
+                setPadding(24, 24, 24, 24)
+                setBackgroundColor(Color.WHITE)
+            }
+            setContentView(ScrollView(this).apply { addView(crashView) })
+        }
     }
 
 
