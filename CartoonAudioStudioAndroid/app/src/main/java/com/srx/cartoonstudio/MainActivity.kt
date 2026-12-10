@@ -130,10 +130,11 @@ class MainActivity : ComponentActivity() {
         playButton = button("Preview Voiceover", false) { playAudio() }
         playButton.isEnabled = audioUri != null && durationMs > 0
         body.addView(playButton, params())
+        body.addView(button("✨  TRANSCRIBE AUDIO TO TEXT", true) { transcribeAudio() }, params())
         gap(body, 18)
         heading(body, "VOICE TRANSCRIPT")
         notes = EditText(this).apply {
-            hint = "Paste the voiceover transcript here. Automatic speech-to-text is not connected yet."
+            hint = "Your detected speech transcript will appear here. You can edit it manually."
             minLines = 6
             setPadding(14, 14, 14, 14)
             background = roundedBackground(Color.WHITE, 16, Color.rgb(225, 229, 241))
@@ -314,6 +315,72 @@ class MainActivity : ComponentActivity() {
                 planButton.isEnabled = true
                 planButton.text = "Create AI Scene Plan"
                 status.text = if (success) "AI scene plan created." else "Scene planning needs attention."
+            }
+        }
+    }
+
+
+    private fun transcribeAudio() {
+        val source = audioUri
+        if (source == null) {
+            status.text = "Select an audio file first."
+            return
+        }
+        val transcriptButton = (findViewById<View>(android.R.id.content) as? View)
+        status.text = "Uploading audio securely for transcription..."
+        thread {
+            var message = ""
+            var transcript = ""
+            try {
+                val boundary = "----CartoonAudioStudio" + java.util.UUID.randomUUID().toString().replace("-", "")
+                val connection = URL("https://cartoon-audio-studio-api.onrender.com/api/v1/audio/transcribe").openConnection() as HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 30000
+                connection.readTimeout = 200000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                connection.setRequestProperty("Accept", "application/json")
+                val fileName = "voiceover" + when (contentResolver.getType(source)?.lowercase(Locale.US)) {
+                    "audio/mpeg" -> ".mp3"
+                    "audio/wav", "audio/x-wav" -> ".wav"
+                    "audio/mp4", "audio/m4a" -> ".m4a"
+                    "audio/ogg" -> ".ogg"
+                    "audio/flac" -> ".flac"
+                    else -> ".wav"
+                }
+                connection.outputStream.use { output ->
+                    val writer = output.bufferedWriter(Charsets.UTF_8)
+                    writer.write("--$boundary\r\n")
+                    writer.write("Content-Disposition: form-data; name=\"file\"; filename=\"$fileName\"\r\n")
+                    writer.write("Content-Type: ${contentResolver.getType(source) ?: "application/octet-stream"}\r\n\r\n")
+                    writer.flush()
+                    contentResolver.openInputStream(source)?.use { input -> input.copyTo(output) }
+                        ?: throw IllegalStateException("Cannot read the selected audio file.")
+                    output.write("\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8))
+                    output.flush()
+                }
+                val code = connection.responseCode
+                val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() } ?: "{}"
+                val json = JSONObject(response)
+                if (code in 200..299) {
+                    transcript = json.optString("text", "")
+                    message = "Transcription completed."
+                } else {
+                    message = json.optString("detail", "Transcription failed ($code).")
+                }
+                connection.disconnect()
+            } catch (e: Exception) {
+                message = e.message ?: "Could not transcribe this audio."
+            }
+            runOnUiThread {
+                if (transcript.isNotBlank()) {
+                    notes.setText(transcript)
+                    notes.setSelection(notes.text.length)
+                    status.text = "Speech-to-Text completed. Review the transcript before creating the scene plan."
+                } else {
+                    status.text = "Speech-to-Text failed: $message"
+                }
             }
         }
     }
