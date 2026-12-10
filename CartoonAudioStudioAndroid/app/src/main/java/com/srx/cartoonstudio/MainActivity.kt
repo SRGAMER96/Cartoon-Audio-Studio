@@ -125,11 +125,11 @@ class MainActivity : ComponentActivity() {
     private fun showVoiceAnalysis() {
         val (root, body) = makePage()
         addBack(body)
-        addHero(body, "STEP 01  •  VOICE TO VIDEO", "YOUR VOICEOVER", "Select your generated voice, convert speech into editable text, then create your video scene plan.")
+        addHero(body, "STEP 01  •  VOICE TO VIDEO", "YOUR VOICEOVER", "Select an audio or video file, transcribe its spoken words into editable text, then create your video scene plan.")
         heading(body, "1. SELECT YOUR VOICE FILE")
-        body.addView(button("📂  BROWSE DEVICE & FILE APPS", true) { audioPicker.launch(arrayOf("audio/*")) }, params())
-        body.addView(label("Browse audio from Internal Storage, Downloads, Telegram, WhatsApp, Google Drive and other file providers.", 12, Color.rgb(105, 110, 132)), params())
-        audioInfo = label("No voice file selected yet", 14, Color.GRAY); body.addView(audioInfo)
+        body.addView(button("📂  BROWSE AUDIO & VIDEO FILES", true) { audioPicker.launch(arrayOf("audio/*", "video/*")) }, params())
+        body.addView(label("Choose audio or video from your phone, Downloads, Telegram, WhatsApp, Google Drive or any connected file provider.", 12, Color.rgb(105, 110, 132)), params())
+        audioInfo = label("No audio or video selected yet", 14, Color.GRAY); body.addView(audioInfo)
         durationInfo = label("Duration: —", 13, Color.GRAY); body.addView(durationInfo)
         playButton = button("▶  PREVIEW SELECTED VOICE", false) { playAudio() }
         playButton.isEnabled = audioUri != null && durationMs > 0
@@ -421,7 +421,7 @@ class MainActivity : ComponentActivity() {
             retriever.setDataSource(this, uri)
             durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.toInt() ?: 0
             retriever.release()
-            audioInfo.text = "Voiceover selected: " + getDisplayName(uri).ifBlank { "Audio file" }
+            audioInfo.text = "Media selected: " + getDisplayName(uri).ifBlank { "Audio file" }
             durationInfo.text = "Duration: " + String.format(Locale.US, "%02d:%02d", durationMs / 60000, (durationMs / 1000) % 60)
             playButton.isEnabled = durationMs > 0
             status.text = "Voiceover loaded."
