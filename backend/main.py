@@ -111,7 +111,7 @@ async def cloud_data_request(path, method="GET", payload=None, query=None):
 @app.post("/api/v1/audio/transcribe")
 async def transcribe_audio(file: UploadFile = File(...), language: str = Form(default="")):
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model = os.getenv("GEMINI_TRANSCRIBE_MODEL", "gemini-3.5-transcribe").strip()
+    audio_model = os.getenv("GEMINI_TRANSCRIBE_MODEL", "gemini-3.5-transcribe").strip()
     if not api_key:
         raise HTTPException(status_code=503, detail="Speech-to-Text is not configured. Add GEMINI_API_KEY in Render environment settings.")
 
@@ -121,22 +121,30 @@ async def transcribe_audio(file: UploadFile = File(...), language: str = Form(de
         "mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4",
         "ogg": "audio/ogg", "oga": "audio/ogg", "flac": "audio/flac",
         "mpeg": "audio/mpeg", "mpga": "audio/mpeg", "aac": "audio/aac",
-        "amr": "audio/amr", "opus": "audio/opus", "3gp": "audio/3gpp"
+        "amr": "audio/amr", "opus": "audio/opus", "3gp": "audio/3gpp",
+        "mp4": "video/mp4", "webm": "video/webm", "mov": "video/quicktime",
+        "mpg": "video/mpg", "mpegvideo": "video/mpeg", "wmv": "video/wmv",
+        "flv": "video/x-flv"
     }
-    mime_type = file.content_type or mime_types.get(extension)
     if extension not in mime_types:
-        raise HTTPException(status_code=415, detail="Unsupported audio format. Use MP3, WAV, M4A, OGG or FLAC.")
-    if not mime_type or not mime_type.startswith("audio/"):
+        raise HTTPException(status_code=415, detail="Unsupported file. Choose MP3, WAV, M4A, OGG, FLAC, MP4, MOV or WEBM.")
+    mime_type = file.content_type or mime_types[extension]
+    if not (mime_type.startswith("audio/") or mime_type.startswith("video/")):
         mime_type = mime_types[extension]
+    is_video = mime_type.startswith("video/")
+    model = "gemini-3.8-flash" if is_video else audio_model
 
     content = await file.read()
     if not content:
-        raise HTTPException(status_code=400, detail="The selected audio file is empty.")
+        raise HTTPException(status_code=400, detail="The selected media file is empty.")
     if len(content) > 18 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Audio file is larger than 18 MB. Please choose a smaller file.")
+        raise HTTPException(status_code=413, detail="Media file is larger than 18 MB. Please choose a smaller file.")
 
     import base64
-    prompt = "Transcribe the spoken words in this audio accurately. Preserve the original language and script. Do not translate, summarize, or add commentary."
+    if is_video:
+        prompt = "Transcribe only the spoken dialogue and audible speech from this video. Ignore visual events, music, and sound effects. Preserve the original spoken language and script. Do not translate, summarize, or add commentary."
+    else:
+        prompt = "Transcribe the spoken words in this audio accurately. Preserve the original language and script. Do not translate, summarize, or add commentary."
     language_hint = language.strip()
     language_names = {"bn-IN": "Bengali as spoken in India", "hi-IN": "Hindi", "en-IN": "English as spoken in India"}
     if language_hint:
@@ -151,7 +159,7 @@ async def transcribe_audio(file: UploadFile = File(...), language: str = Form(de
         "generationConfig": {"temperature": 0}
     }
     try:
-        async with httpx.AsyncClient(timeout=180.0) as client:
+        async with httpx.AsyncClient(timeout=240.0) as client:
             response = await client.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 params={"key": api_key},
@@ -159,9 +167,9 @@ async def transcribe_audio(file: UploadFile = File(...), language: str = Form(de
                 json=payload
             )
         if response.status_code == 400:
-            raise HTTPException(status_code=400, detail=f"Gemini could not process this audio. Check its format and model access: {response.text[:400]}")
-        if response.status_code == 401 or response.status_code == 403:
-            raise HTTPException(status_code=response.status_code, detail="Gemini rejected the API key or access. Check GEMINI_API_KEY and model availability in Google AI Studio.")
+            raise HTTPException(status_code=400, detail=f"Gemini could not process this media. Check its format and model access: {response.text[:400]}")
+        if response.status_code in (401, 403):
+            raise HTTPException(status_code=response.status_code, detail="Gemini rejected the API key or model access. Check GEMINI_API_KEY and model availability in Google AI Studio.")
         if response.status_code == 429:
             raise HTTPException(status_code=429, detail="Gemini free-tier quota or rate limit reached. Try again later.")
         if response.status_code >= 400:
@@ -172,12 +180,12 @@ async def transcribe_audio(file: UploadFile = File(...), language: str = Form(de
         parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
         transcript = "\n".join(part.get("text", "") for part in parts if isinstance(part, dict)).strip()
         if not transcript:
-            raise HTTPException(status_code=422, detail="No speech was detected in this audio.")
-        return {"status": "success", "model": model, "text": transcript, "language": language.strip() or "auto"}
+            raise HTTPException(status_code=422, detail="No speech was detected in this media.")
+        return {"status": "success", "model": model, "media_type": "video" if is_video else "audio", "text": transcript, "language": language_hint or "auto"}
     except HTTPException:
         raise
     except httpx.TimeoutException:
-        raise HTTPException(status_code=504, detail="Gemini transcription timed out. Try a shorter audio file.")
+        raise HTTPException(status_code=504, detail="Gemini transcription timed out. Try a shorter media file.")
     except httpx.RequestError:
         raise HTTPException(status_code=502, detail="Could not connect to Gemini Speech-to-Text.")
 
