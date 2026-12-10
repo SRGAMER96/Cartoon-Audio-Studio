@@ -41,6 +41,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var playButton: Button
     private lateinit var scenePlanInfo: TextView
     private lateinit var planButton: Button
+    private lateinit var transcribeButton: Button
+    private lateinit var languageChoice: Spinner
 
     private val audioPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -97,13 +99,13 @@ class MainActivity : ComponentActivity() {
 
     private fun showHome() {
         val (root, body) = makePage()
-        addHero(body, "CREATOR WORKSPACE", "CARTOON AUDIO STUDIO", "Your professional 2D cartoon video workspace.")
+        addHero(body, "AI CREATOR WORKSPACE", "CARTOON AUDIO STUDIO", "Turn your own voiceover into a structured cartoon video project.")
         body.addView(label("CHOOSE A WORKSPACE", 13, Color.rgb(91, 83, 164)).apply {
             setTypeface(null, android.graphics.Typeface.BOLD)
             setPadding(4, 8, 4, 12)
         })
         body.addView(button("🎙  VOICE ANALYSIS", true) { showVoiceAnalysis() }, LinearLayout.LayoutParams(-1, 76).apply { bottomMargin = 14 })
-        body.addView(label("Upload voiceover, preview audio, add or review its transcript, and prepare a scene plan.", 13, Color.rgb(98, 105, 128)))
+        body.addView(label("Choose a voice file from your phone or any connected file app, transcribe it, edit the words, and prepare your video scenes.", 13, Color.rgb(98, 105, 128)))
         gap(body, 22)
         body.addView(button("🎬  GENERATE AI VIDEO", true) { showGenerateVideo() }, LinearLayout.LayoutParams(-1, 76).apply { bottomMargin = 14 })
         body.addView(label("Set your story, character reference, animation style and video format. Generate an AI storyboard from your project.", 13, Color.rgb(98, 105, 128)))
@@ -122,19 +124,26 @@ class MainActivity : ComponentActivity() {
     private fun showVoiceAnalysis() {
         val (root, body) = makePage()
         addBack(body)
-        addHero(body, "WORKSPACE 01", "VOICE ANALYSIS", "Upload and preview your narration, then prepare its scene plan.")
-        heading(body, "VOICEOVER FILE")
-        body.addView(button("Select MP3 / WAV", true) { audioPicker.launch(arrayOf("audio/*")) }, params())
-        audioInfo = label("No audio selected", 14, Color.GRAY); body.addView(audioInfo)
+        addHero(body, "STEP 01  •  VOICE TO VIDEO", "YOUR VOICEOVER", "Select your generated voice, convert speech into editable text, then create your video scene plan.")
+        heading(body, "1. SELECT YOUR VOICE FILE")
+        body.addView(button("📂  BROWSE DEVICE & FILE APPS", true) { audioPicker.launch(arrayOf("audio/*")) }, params())
+        body.addView(label("Browse audio from Internal Storage, Downloads, Telegram, WhatsApp, Google Drive and other file providers.", 12, Color.rgb(105, 110, 132)), params())
+        audioInfo = label("No voice file selected yet", 14, Color.GRAY); body.addView(audioInfo)
         durationInfo = label("Duration: —", 13, Color.GRAY); body.addView(durationInfo)
-        playButton = button("Preview Voiceover", false) { playAudio() }
+        playButton = button("▶  PREVIEW SELECTED VOICE", false) { playAudio() }
         playButton.isEnabled = audioUri != null && durationMs > 0
         body.addView(playButton, params())
-        body.addView(button("✨  TRANSCRIBE AUDIO TO TEXT", true) { transcribeAudio() }, params())
+        gap(body, 12)
+        heading(body, "2. TRANSCRIPTION LANGUAGE")
+        languageChoice = spinner(listOf("Auto Detect", "Bengali (India)", "Hindi", "English (India)"))
+        body.addView(languageChoice, params())
+        gap(body, 10)
+        transcribeButton = button("✨  CONVERT VOICE TO TEXT", true) { transcribeAudio() }
+        body.addView(transcribeButton, params())
         gap(body, 18)
-        heading(body, "VOICE TRANSCRIPT")
+        heading(body, "3. REVIEW & EDIT YOUR TRANSCRIPT")
         notes = EditText(this).apply {
-            hint = "Your detected speech transcript will appear here. You can edit it manually."
+            hint = "Your voice transcript will appear here. Review and edit the complete spoken words before generating your video scene plan."
             minLines = 6
             setPadding(14, 14, 14, 14)
             background = roundedBackground(Color.WHITE, 16, Color.rgb(225, 229, 241))
@@ -145,9 +154,11 @@ class MainActivity : ComponentActivity() {
         title = EditText(this).apply { setText("Voice Analysis Project"); visibility = View.GONE }
         mode = spinner(listOf("AI Automatic Character Only"))
         status = label("Select a voiceover and add its transcript.", 13, Color.GRAY)
-        body.addView(button("ANALYZE VOICE & CREATE SCENE PLAN", true) { planScenes() }, params())
-        planButton = body.getChildAt(body.childCount - 1) as Button
-        scenePlanInfo = label("Your scene analysis will appear here.", 13, Color.DKGRAY).apply {
+        gap(body, 14)
+        heading(body, "4. GENERATE YOUR VIDEO SCENE PLAN")
+        planButton = button("🎬  GENERATE VIDEO SCENE PLAN", true) { planScenes() }
+        body.addView(planButton, params())
+        scenePlanInfo = label("Your scene-by-scene video plan will appear here after generation. Actual MP4 video rendering is not connected yet.", 13, Color.DKGRAY).apply {
             setPadding(14, 14, 14, 14)
             background = roundedBackground(Color.WHITE, 16, Color.rgb(226, 230, 242))
         }
@@ -261,7 +272,7 @@ class MainActivity : ComponentActivity() {
         val durationSeconds = (if (durationMs > 0) durationMs / 1000 else 60).coerceIn(5, 1800)
         val payload = JSONObject().apply {
             put("story", story)
-            put("voiceover_transcript", "")
+            put("voiceover_transcript", story)
             put("target_duration_seconds", durationSeconds)
             put("aspect_ratio", ratioValue)
             put("animation_style", style.selectedItem.toString())
@@ -313,7 +324,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 scenePlanInfo.text = resultText
                 planButton.isEnabled = true
-                planButton.text = "Create AI Scene Plan"
+                planButton.text = "🎬  GENERATE VIDEO SCENE PLAN"
                 status.text = if (success) "AI scene plan created." else "Scene planning needs attention."
             }
         }
@@ -327,7 +338,9 @@ class MainActivity : ComponentActivity() {
             return
         }
         val transcriptButton = (findViewById<View>(android.R.id.content) as? View)
-        status.text = "Uploading audio securely for transcription..."
+        status.text = "Uploading voice securely for transcription..."
+        transcribeButton.isEnabled = false
+        transcribeButton.text = "TRANSCRIBING VOICE..."
         thread {
             var message = ""
             var transcript = ""
@@ -374,6 +387,8 @@ class MainActivity : ComponentActivity() {
                 message = e.message ?: "Could not transcribe this audio."
             }
             runOnUiThread {
+                transcribeButton.isEnabled = true
+                transcribeButton.text = "✨  CONVERT VOICE TO TEXT"
                 if (transcript.isNotBlank()) {
                     notes.setText(transcript)
                     notes.setSelection(notes.text.length)
