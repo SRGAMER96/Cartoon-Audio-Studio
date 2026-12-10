@@ -8,13 +8,22 @@ Android application project for a 2D Professional Cartoon workflow.
 - Voiceover input: MP3/WAV
 - Target output formats: 9:16, 16:9, and 1:1
 
-## Development status
-This repository is being prepared for the Android MVP. The initial app shell supports voiceover selection/preview, project settings, character reference selection, and local project configuration.
+## Android MVP currently included
+- Voiceover file selection, duration detection, and playback preview
+- 2D animation style selection
+- AI + uploaded-reference character mode selection
+- Character reference image picker
+- Video aspect ratio and story/scene notes
+- Local project settings save
 
-AI script generation, automatic scene planning, AI character generation, 2D animation rendering, lip sync, and MP4 export are backend-dependent features and are not yet implemented. No API keys are stored in the Android app.
+## Not implemented yet
+Speech-to-text, automatic scene planning, AI character generation, animation rendering, lip sync, cloud rendering, and MP4 export require backend/API integration. This MVP does not claim those features are active. API keys must never be embedded in the Android APK.
 
 ## Build
-The Android project will be located in `CartoonAudioStudioAndroid/`. A GitHub Actions workflow will build a debug APK and upload it as an artifact once the source files and workflow are committed.
+Open the CartoonAudioStudioAndroid folder in Android Studio, install Android SDK 35, sync Gradle, then select Build > Build Bundle(s) / APK(s) > Build APK(s).
 
-## Security
-Store all AI provider credentials on a backend server. Never embed API keys in the APK.
+GitHub Actions workflow: .github/workflows/build-android-apk.yml.
+
+Package: com.srx.cartoonstudio
+Minimum Android: 6.0 (API 23)
+Compile/Target SDK: 35
