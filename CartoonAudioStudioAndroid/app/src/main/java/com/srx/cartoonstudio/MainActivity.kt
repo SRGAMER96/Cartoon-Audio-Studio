@@ -228,7 +228,7 @@ class MainActivity : ComponentActivity() {
         body.addView(ratio, params())
         gap(body, 14)
         heading(body, "VOICEOVER (OPTIONAL)")
-        body.addView(button("Select MP3 / WAV", false) { audioPicker.launch(arrayOf("audio/*")) }, params())
+        body.addView(button("📂  BROWSE AUDIO & VIDEO FILES", false) { audioPicker.launch(arrayOf("audio/*", "video/*")) }, params())
         audioInfo = label(if (audioUri == null) "No audio selected" else "Voiceover selected", 13, Color.GRAY)
         body.addView(audioInfo, params())
         durationInfo = label(if (durationMs > 0) "Duration: " + String.format(Locale.US, "%02d:%02d", durationMs / 60000, (durationMs / 1000) % 60) else "Duration: —", 13, Color.GRAY)
