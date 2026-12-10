@@ -119,8 +119,9 @@ async def transcribe_audio(file: UploadFile = File(...), language: str = Form(de
     extension = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
     mime_types = {
         "mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4",
-        "ogg": "audio/ogg", "flac": "audio/flac", "webm": "audio/webm",
-        "mp4": "audio/mp4", "mpeg": "audio/mpeg", "mpga": "audio/mpeg"
+        "ogg": "audio/ogg", "oga": "audio/ogg", "flac": "audio/flac",
+        "mpeg": "audio/mpeg", "mpga": "audio/mpeg", "aac": "audio/aac",
+        "amr": "audio/amr", "opus": "audio/opus", "3gp": "audio/3gpp"
     }
     mime_type = file.content_type or mime_types.get(extension)
     if extension not in mime_types:
@@ -136,8 +137,10 @@ async def transcribe_audio(file: UploadFile = File(...), language: str = Form(de
 
     import base64
     prompt = "Transcribe the spoken words in this audio accurately. Preserve the original language and script. Do not translate, summarize, or add commentary."
-    if language.strip():
-        prompt += f" The spoken language is {language.strip()}."
+    language_hint = language.strip()
+    language_names = {"bn-IN": "Bengali as spoken in India", "hi-IN": "Hindi", "en-IN": "English as spoken in India"}
+    if language_hint:
+        prompt += f" The spoken language is {language_names.get(language_hint, language_hint)}. Write the transcript in its original script."
     payload = {
         "contents": [{
             "parts": [
