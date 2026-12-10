@@ -110,6 +110,8 @@ Character description: {request.character_description or "Create an original cha
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
                 json=payload
             )
+        if response.status_code in (401, 403):
+            raise HTTPException(status_code=402, detail="AIMLAPI rejected the request because the API key is invalid or the account has insufficient credits. Check the provider account billing and API key.")
         if response.status_code >= 400:
             raise HTTPException(status_code=502, detail=f"AIMLAPI request failed ({response.status_code}): {response.text[:1200]}")
         data = response.json()
