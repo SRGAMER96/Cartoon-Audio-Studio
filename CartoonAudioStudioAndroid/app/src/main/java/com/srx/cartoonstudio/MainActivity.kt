@@ -30,6 +30,13 @@ class MainActivity : ComponentActivity() {
     private lateinit var title: EditText
     private lateinit var notes: EditText
     private lateinit var style: Spinner
+    private lateinit var animationType: Spinner
+    private lateinit var texture: Spinner
+    private lateinit var renderQuality: Spinner
+    private lateinit var lighting: Spinner
+    private lateinit var cameraMotion: Spinner
+    private lateinit var frameRate: Spinner
+    private var currentProjectId: String = java.util.UUID.randomUUID().toString()
     private lateinit var ratio: Spinner
     private lateinit var playButton: Button
     private lateinit var scenePlanInfo: TextView
@@ -172,6 +179,30 @@ class MainActivity : ComponentActivity() {
         style = spinner(listOf("2D Professional Cartoon", "2D Cinematic Cartoon", "2D Storybook Illustration", "2D Bold Outline Cartoon"))
         body.addView(style, params())
         gap(body, 14)
+        heading(body, "ANIMATION TYPE")
+        animationType = spinner(listOf("2D Professional Animation", "3D Pixar-Style Animation", "3D Cinematic Animation", "2D Anime Animation"))
+        body.addView(animationType, params())
+        gap(body, 14)
+        heading(body, "TEXTURE QUALITY")
+        texture = spinner(listOf("Smooth", "Standard", "Detailed", "Ultra Detailed"))
+        body.addView(texture, params())
+        gap(body, 14)
+        heading(body, "RENDER QUALITY")
+        renderQuality = spinner(listOf("HD 720p", "Full HD 1080p", "2K", "4K"))
+        body.addView(renderQuality, params())
+        gap(body, 14)
+        heading(body, "LIGHTING STYLE")
+        lighting = spinner(listOf("Cinematic", "Soft Studio", "Natural Daylight", "Dramatic", "Fantasy Glow"))
+        body.addView(lighting, params())
+        gap(body, 14)
+        heading(body, "CAMERA MOVEMENT")
+        cameraMotion = spinner(listOf("Professional Dynamic", "Static Shots", "Smooth Tracking", "Dolly & Zoom", "Action Camera"))
+        body.addView(cameraMotion, params())
+        gap(body, 14)
+        heading(body, "FRAME RATE")
+        frameRate = spinner(listOf("24 FPS", "30 FPS", "60 FPS"))
+        body.addView(frameRate, params())
+        gap(body, 14)
         heading(body, "CHARACTER MODE")
         mode = spinner(listOf("Both — AI + Uploaded Character", "AI Automatic Character Only", "Uploaded Character Only"))
         body.addView(mode, params())
@@ -234,6 +265,18 @@ class MainActivity : ComponentActivity() {
             put("aspect_ratio", ratioValue)
             put("animation_style", style.selectedItem.toString())
             put("character_description", "Keep the selected character design consistent throughout every scene.")
+            put("animation_type", if (::animationType.isInitialized) animationType.selectedItem.toString() else "2D")
+            put("texture_quality", if (::texture.isInitialized) texture.selectedItem.toString() else "Detailed")
+            put("render_quality", if (::renderQuality.isInitialized) renderQuality.selectedItem.toString() else "Full HD 1080p")
+            put("lighting_style", if (::lighting.isInitialized) lighting.selectedItem.toString() else "Cinematic")
+            put("camera_motion", if (::cameraMotion.isInitialized) cameraMotion.selectedItem.toString() else "Professional Dynamic")
+            put("frame_rate", if (::frameRate.isInitialized) frameRate.selectedItem.toString().substringBefore(" ").toInt() else 30)
+            val prefs = getSharedPreferences("projects", MODE_PRIVATE)
+            val userId = prefs.getString("cloud_user_id", null) ?: java.util.UUID.randomUUID().toString().also {
+                prefs.edit().putString("cloud_user_id", it).apply()
+            }
+            put("project_id", currentProjectId)
+            put("user_id", userId)
         }
         thread {
             var resultText = ""
@@ -331,7 +374,43 @@ class MainActivity : ComponentActivity() {
     private fun saveProject() {
         val audio = audioUri ?: return
         val id = System.currentTimeMillis().toString()
-        getSharedPreferences("projects", MODE_PRIVATE).edit()
+        val prefs = getSharedPreferences("projects", MODE_PRIVATE)
+        val userId = prefs.getString("cloud_user_id", null) ?: java.util.UUID.randomUUID().toString().also {
+            prefs.edit().putString("cloud_user_id", it).apply()
+        }
+        val projectPayload = JSONObject().apply {
+            put("id", currentProjectId)
+            put("user_id", userId)
+            put("title", title.text.toString().ifBlank { "My Cartoon Story" })
+            put("story", notes.text.toString())
+            put("animation_style", style.selectedItem.toString())
+            put("character_mode", mode.selectedItem.toString())
+            put("aspect_ratio", ratio.selectedItem.toString())
+            put("texture_quality", if (::texture.isInitialized) texture.selectedItem.toString() else "Detailed")
+            put("render_quality", if (::renderQuality.isInitialized) renderQuality.selectedItem.toString() else "Full HD 1080p")
+            put("lighting_style", if (::lighting.isInitialized) lighting.selectedItem.toString() else "Cinematic")
+            put("camera_motion", if (::cameraMotion.isInitialized) cameraMotion.selectedItem.toString() else "Professional Dynamic")
+            put("frame_rate", if (::frameRate.isInitialized) frameRate.selectedItem.toString().substringBefore(" ").toInt() else 30)
+        }
+        thread {
+            try {
+                val connection = URL("https://cartoon-audio-studio-api.onrender.com/api/v1/projects").openConnection() as HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 15000
+                connection.readTimeout = 20000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(projectPayload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                connection.disconnect()
+                runOnUiThread {
+                    status.text = if (code in 200..299) "Project saved to Cloudflare database." else "Saved locally. Cloud sync needs setup."
+                }
+            } catch (_: Exception) {
+                runOnUiThread { status.text = "Saved locally. Cloud sync is currently unavailable." }
+            }
+        }
+        prefs.edit()
             .putString("project_${id}_title", title.text.toString().ifBlank { "My Cartoon Story" })
             .putString("project_${id}_audio_uri", audio.toString())
             .putInt("project_${id}_duration", durationMs)
@@ -342,6 +421,7 @@ class MainActivity : ComponentActivity() {
             .putString("project_${id}_notes", notes.text.toString())
             .putString("last_project", id)
             .apply()
+        currentProjectId = java.util.UUID.randomUUID().toString()
         status.text = "Project saved on this device. AI rendering is not enabled yet."
         Toast.makeText(this, "Project saved", Toast.LENGTH_SHORT).show()
     }
