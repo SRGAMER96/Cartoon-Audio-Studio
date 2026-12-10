@@ -11,6 +11,10 @@ import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
+import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
     private var audioUri: Uri? = null
@@ -28,6 +32,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var style: Spinner
     private lateinit var ratio: Spinner
     private lateinit var playButton: Button
+    private lateinit var scenePlanInfo: TextView
+    private lateinit var planButton: Button
 
     private val audioPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -95,12 +101,18 @@ class MainActivity : ComponentActivity() {
         body.addView(title, params())
         ratio = spinner(listOf("9:16 — Shorts / Reels", "16:9 — YouTube", "1:1 — Square"))
         body.addView(ratio, params())
-        notes = EditText(this).apply { hint = "Story / scene instructions (optional)"; minLines = 3; setBackgroundColor(Color.WHITE) }
+        notes = EditText(this).apply { hint = "Write your complete story here (required for AI scene planning)"; minLines = 4; setBackgroundColor(Color.WHITE) }
         body.addView(notes, params())
+        planButton = button("Create AI Scene Plan", true) { planScenes() }
+        body.addView(planButton, params())
+        scenePlanInfo = label("AI scene plan will appear here.", 13, Color.DKGRAY)
+        scenePlanInfo.setPadding(10, 12, 10, 12)
+        scenePlanInfo.setBackgroundColor(Color.WHITE)
+        body.addView(scenePlanInfo, params())
         gap(body, 18)
 
         heading(body, "5. SAVE PROJECT")
-        body.addView(label("This MVP saves project settings locally. AI scene planning, character generation, animation, lip sync and MP4 export are not active until the secure AI backend is connected.", 13, Color.rgb(100, 70, 25)))
+        body.addView(label("Project settings are saved locally. AI scene planning connects to the secure cloud backend. Character generation, animation, lip sync and MP4 export are separate stages and are not active yet.", 13, Color.rgb(100, 70, 25)))
         saveButton = button("Save Animation Project", true) { saveProject() }
         saveButton.isEnabled = false
         body.addView(saveButton, params())
@@ -108,6 +120,70 @@ class MainActivity : ComponentActivity() {
         body.addView(label("Version 1.1.0 • Android MVP", 12, Color.GRAY))
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+    }
+
+
+    private fun planScenes() {
+        val story = notes.text.toString().trim()
+        if (story.length < 3) {
+            notes.error = "Enter your story first."
+            return
+        }
+        planButton.isEnabled = false
+        planButton.text = "Creating Scene Plan..."
+        scenePlanInfo.text = "Connecting securely to Cartoon Audio Studio AI..."
+        val ratioValue = when (ratio.selectedItemPosition) {
+            1 -> "16:9"
+            2 -> "1:1"
+            else -> "9:16"
+        }
+        val durationSeconds = (if (durationMs > 0) durationMs / 1000 else 60).coerceIn(5, 1800)
+        val payload = JSONObject().apply {
+            put("story", story)
+            put("voiceover_transcript", "")
+            put("target_duration_seconds", durationSeconds)
+            put("aspect_ratio", ratioValue)
+            put("animation_style", style.selectedItem.toString())
+            put("character_description", "Keep the selected character design consistent throughout every scene.")
+        }
+        thread {
+            var resultText = ""
+            var success = false
+            try {
+                val connection = URL("https://cartoon-audio-studio-api.onrender.com/api/v1/scenes/plan").openConnection() as HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 20000
+                connection.readTimeout = 100000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("Accept", "application/json")
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+                if (code in 200..299) {
+                    val json = JSONObject(response)
+                    resultText = "SCENE PLAN CREATED\\n\\n" + (json.optJSONObject("plan")?.toString(2) ?: response)
+                    success = true
+                } else {
+                    val error = JSONObject(response).optString("detail", "Server error")
+                    resultText = if (error.contains("credits", true) || error.contains("funds", true) || error.contains("balance", true)) {
+                        "AI PROVIDER CREDIT REQUIRED\\n\\nThe backend is online, but the AI provider account has no available credits. Add provider credits, then try again."
+                    } else {
+                        "SCENE PLAN FAILED ($code)\\n\\n$error"
+                    }
+                }
+                connection.disconnect()
+            } catch (e: Exception) {
+                resultText = "CONNECTION ERROR\\n\\n" + (e.message ?: "Please try again.")
+            }
+            runOnUiThread {
+                scenePlanInfo.text = resultText
+                planButton.isEnabled = true
+                planButton.text = "Create AI Scene Plan"
+                status.text = if (success) "AI scene plan created." else "Scene planning needs attention."
+            }
+        }
     }
 
     private fun readAudio(uri: Uri) {
