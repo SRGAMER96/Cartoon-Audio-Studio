@@ -69,7 +69,7 @@ def root():
         "api_version": app.version,
         "ai_provider": provider if key else None,
         "ai_features": "chat_scene_planning" if key else "not_configured",
-        "speech_to_text_configured": bool(os.getenv("GROQ_API_KEY", "").strip()),
+        "speech_to_text_configured": bool(os.getenv("GEMINI_API_KEY", "").strip()),
         "chat_model": model if key else None
     }
 
@@ -110,45 +110,73 @@ async def cloud_data_request(path, method="GET", payload=None, query=None):
 
 @app.post("/api/v1/audio/transcribe")
 async def transcribe_audio(file: UploadFile = File(...), language: str = Form(default="")):
-    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    model = os.getenv("GEMINI_TRANSCRIBE_MODEL", "gemini-3.5-transcribe").strip()
     if not api_key:
-        raise HTTPException(status_code=503, detail="Speech-to-Text is not configured. Add GROQ_API_KEY in Render environment settings.")
+        raise HTTPException(status_code=503, detail="Speech-to-Text is not configured. Add GEMINI_API_KEY in Render environment settings.")
+
     filename = (file.filename or "voiceover.wav").replace("\\", "_").replace("/", "_")
-    if not filename.lower().endswith((".mp3", ".wav", ".m4a", ".ogg", ".flac", ".mp4", ".webm", ".mpeg", ".mpga")):
+    extension = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+    mime_types = {
+        "mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4",
+        "ogg": "audio/ogg", "flac": "audio/flac", "webm": "audio/webm",
+        "mp4": "audio/mp4", "mpeg": "audio/mpeg", "mpga": "audio/mpeg"
+    }
+    mime_type = file.content_type or mime_types.get(extension)
+    if extension not in mime_types:
         raise HTTPException(status_code=415, detail="Unsupported audio format. Use MP3, WAV, M4A, OGG or FLAC.")
+    if not mime_type or not mime_type.startswith("audio/"):
+        mime_type = mime_types[extension]
+
     content = await file.read()
     if not content:
         raise HTTPException(status_code=400, detail="The selected audio file is empty.")
-    if len(content) > 25 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Audio file is larger than 25 MB. Please choose a smaller file.")
-    data = {"model": "whisper-large-v3-turbo", "response_format": "json"}
+    if len(content) > 18 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Audio file is larger than 18 MB. Please choose a smaller file.")
+
+    import base64
+    prompt = "Transcribe the spoken words in this audio accurately. Preserve the original language and script. Do not translate, summarize, or add commentary."
     if language.strip():
-        data["language"] = language.strip()
+        prompt += f" The spoken language is {language.strip()}."
+    payload = {
+        "contents": [{
+            "parts": [
+                {"text": prompt},
+                {"inline_data": {"mime_type": mime_type, "data": base64.b64encode(content).decode("ascii")}}
+            ]
+        }],
+        "generationConfig": {"temperature": 0}
+    }
     try:
         async with httpx.AsyncClient(timeout=180.0) as client:
             response = await client.post(
-                "https://api.groq.com/openai/v1/audio/transcriptions",
-                headers={"Authorization": f"Bearer {api_key}"},
-                data=data,
-                files={"file": (filename, content, file.content_type or "application/octet-stream")}
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                params={"key": api_key},
+                headers={"Content-Type": "application/json"},
+                json=payload
             )
-        if response.status_code == 401:
-            raise HTTPException(status_code=401, detail="Groq rejected the Speech-to-Text API key. Check GROQ_API_KEY in Render.")
+        if response.status_code == 400:
+            raise HTTPException(status_code=400, detail=f"Gemini could not process this audio. Check its format and model access: {response.text[:400]}")
+        if response.status_code == 401 or response.status_code == 403:
+            raise HTTPException(status_code=response.status_code, detail="Gemini rejected the API key or access. Check GEMINI_API_KEY and model availability in Google AI Studio.")
         if response.status_code == 429:
-            raise HTTPException(status_code=429, detail="Speech-to-Text rate limit or usage quota reached. Check the Groq account.")
+            raise HTTPException(status_code=429, detail="Gemini free-tier quota or rate limit reached. Try again later.")
         if response.status_code >= 400:
-            raise HTTPException(status_code=502, detail=f"Speech-to-Text provider error ({response.status_code}): {response.text[:500]}")
+            raise HTTPException(status_code=502, detail=f"Gemini transcription failed ({response.status_code}): {response.text[:400]}")
+
         result = response.json()
-        transcript = result.get("text", "").strip()
+        candidates = result.get("candidates", [])
+        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+        transcript = "\n".join(part.get("text", "") for part in parts if isinstance(part, dict)).strip()
         if not transcript:
             raise HTTPException(status_code=422, detail="No speech was detected in this audio.")
-        return {"status": "success", "model": "whisper-large-v3-turbo", "text": transcript, "language": result.get("language")}
+        return {"status": "success", "model": model, "text": transcript, "language": language.strip() or "auto"}
     except HTTPException:
         raise
     except httpx.TimeoutException:
-        raise HTTPException(status_code=504, detail="Speech-to-Text timed out. Try a shorter audio file.")
+        raise HTTPException(status_code=504, detail="Gemini transcription timed out. Try a shorter audio file.")
     except httpx.RequestError:
-        raise HTTPException(status_code=502, detail="Could not connect to the Speech-to-Text provider.")
+        raise HTTPException(status_code=502, detail="Could not connect to Gemini Speech-to-Text.")
 
 
 @app.post("/api/v1/projects")
