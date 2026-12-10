@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Bundle
 import android.view.View
 import android.widget.*
@@ -337,7 +338,6 @@ class MainActivity : ComponentActivity() {
             status.text = "Select an audio file first."
             return
         }
-        val transcriptButton = (findViewById<View>(android.R.id.content) as? View)
         status.text = "Uploading voice securely for transcription..."
         transcribeButton.isEnabled = false
         transcribeButton.text = "TRANSCRIBING VOICE..."
@@ -353,14 +353,9 @@ class MainActivity : ComponentActivity() {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
                 connection.setRequestProperty("Accept", "application/json")
-                val fileName = "voiceover" + when (contentResolver.getType(source)?.lowercase(Locale.US)) {
-                    "audio/mpeg" -> ".mp3"
-                    "audio/wav", "audio/x-wav" -> ".wav"
-                    "audio/mp4", "audio/m4a" -> ".m4a"
-                    "audio/ogg" -> ".ogg"
-                    "audio/flac" -> ".flac"
-                    else -> ".wav"
-                }
+                val originalName = getDisplayName(source).ifBlank { "voiceover.wav" }
+                val fileName = originalName.replace("\\", "_").replace("/", "_")
+
                 connection.outputStream.use { output ->
                     val writer = output.bufferedWriter(Charsets.UTF_8)
                     writer.write("--$boundary\r\n")
@@ -369,6 +364,15 @@ class MainActivity : ComponentActivity() {
                     writer.flush()
                     contentResolver.openInputStream(source)?.use { input -> input.copyTo(output) }
                         ?: throw IllegalStateException("Cannot read the selected audio file.")
+                    output.write("\r\n--$boundary\r\n".toByteArray(Charsets.UTF_8))
+                    output.write("Content-Disposition: form-data; name=\"language\"\r\n\r\n".toByteArray(Charsets.UTF_8))
+                    val languageCode = when (languageChoice.selectedItemPosition) {
+                        1 -> "bn-IN"
+                        2 -> "hi-IN"
+                        3 -> "en-IN"
+                        else -> ""
+                    }
+                    output.write(languageCode.toByteArray(Charsets.UTF_8))
                     output.write("\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8))
                     output.flush()
                 }
@@ -400,13 +404,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun getDisplayName(uri: Uri): String {
+        var name = ""
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) name = cursor.getString(index) ?: ""
+            }
+        }
+        return name
+    }
+
     private fun readAudio(uri: Uri) {
         try {
             val retriever = MediaMetadataRetriever()
             retriever.setDataSource(this, uri)
             durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.toInt() ?: 0
             retriever.release()
-            audioInfo.text = "Voiceover selected: " + (uri.lastPathSegment ?: "Audio file")
+            audioInfo.text = "Voiceover selected: " + getDisplayName(uri).ifBlank { "Audio file" }
             durationInfo.text = "Duration: " + String.format(Locale.US, "%02d:%02d", durationMs / 60000, (durationMs / 1000) % 60)
             playButton.isEnabled = durationMs > 0
             status.text = "Voiceover loaded."
