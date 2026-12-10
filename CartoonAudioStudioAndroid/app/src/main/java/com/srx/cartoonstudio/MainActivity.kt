@@ -53,108 +53,164 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        try {
+        showHome()
+    }
+
+    private fun makePage(): Pair<LinearLayout, LinearLayout> {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 16, 16, 28)
+            setPadding(16, 16, 16, 24)
             setBackgroundColor(Color.rgb(244, 246, 252))
         }
         val scroll = ScrollView(this)
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(body)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        return Pair(root, body)
+    }
+
+    private fun addHero(body: LinearLayout, eyebrow: String, titleText: String, subtitle: String) {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(20, 22, 20, 22)
-            background = roundedGradient(intArrayOf(Color.rgb(35, 47, 112), Color.rgb(103, 68, 214)), 24)
+            background = roundedGradient(intArrayOf(Color.rgb(31, 43, 105), Color.rgb(105, 68, 220)), 24)
         }
-        hero.addView(label("CREATOR WORKSPACE", 12, Color.rgb(218, 224, 255)).apply {
+        hero.addView(label(eyebrow, 12, Color.rgb(220, 224, 255)).apply {
             setTypeface(null, android.graphics.Typeface.BOLD)
-            letterSpacing = 0.12f
+            letterSpacing = 0.1f
         })
-        hero.addView(label("Cartoon Audio Studio", 25, Color.WHITE).apply {
+        hero.addView(label(titleText, 25, Color.WHITE).apply {
             setTypeface(null, android.graphics.Typeface.BOLD)
             setPadding(0, 8, 0, 4)
         })
-        hero.addView(label("Turn your voiceover into a 2D animated story.", 14, Color.rgb(235, 237, 255)))
-        hero.addView(label("PROJECT SETUP  •  2D CARTOON  •  VERTICAL VIDEO", 10, Color.rgb(218, 224, 255)).apply {
-            setPadding(0, 16, 0, 0)
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        })
+        hero.addView(label(subtitle, 14, Color.rgb(238, 239, 255)))
         body.addView(hero, params())
         gap(body, 18)
-        body.addView(label("Create a new project", 22, Color.rgb(28, 35, 73)).apply {
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        })
-        body.addView(label("Set up your audio, character and scene plan in a few steps.", 14, Color.rgb(103, 110, 133)))
-        gap(body, 16)
+    }
 
-        heading(body, "1. VOICEOVER")
+    private fun showHome() {
+        val (root, body) = makePage()
+        addHero(body, "CREATOR WORKSPACE", "CARTOON AUDIO STUDIO", "Your professional 2D cartoon video workspace.")
+        body.addView(label("CHOOSE A WORKSPACE", 13, Color.rgb(91, 83, 164)).apply {
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(4, 8, 4, 12)
+        })
+        body.addView(button("🎙  VOICE ANALYSIS", true) { showVoiceAnalysis() }, LinearLayout.LayoutParams(-1, 76).apply { bottomMargin = 14 })
+        body.addView(label("Upload voiceover, preview audio, add or review its transcript, and prepare a scene plan.", 13, Color.rgb(98, 105, 128)))
+        gap(body, 22)
+        body.addView(button("🎬  GENERATE AI VIDEO", true) { showGenerateVideo() }, LinearLayout.LayoutParams(-1, 76).apply { bottomMargin = 14 })
+        body.addView(label("Set your story, character reference, animation style and video format. Generate an AI storyboard from your project.", 13, Color.rgb(98, 105, 128)))
+        gap(body, 24)
+        body.addView(label("2D PROFESSIONAL CARTOON  •  CLOUD AI WORKFLOW", 11, Color.rgb(135, 140, 158)).apply {
+            gravity = android.view.Gravity.CENTER
+        })
+        setContentView(root)
+    }
+
+    private fun addBack(body: LinearLayout) {
+        body.addView(button("←  BACK TO HOME", false) { showHome() }, params())
+        gap(body, 14)
+    }
+
+    private fun showVoiceAnalysis() {
+        val (root, body) = makePage()
+        addBack(body)
+        addHero(body, "WORKSPACE 01", "VOICE ANALYSIS", "Upload and preview your narration, then prepare its scene plan.")
+        heading(body, "VOICEOVER FILE")
         body.addView(button("Select MP3 / WAV", true) { audioPicker.launch(arrayOf("audio/*")) }, params())
         audioInfo = label("No audio selected", 14, Color.GRAY); body.addView(audioInfo)
         durationInfo = label("Duration: —", 13, Color.GRAY); body.addView(durationInfo)
         playButton = button("Preview Voiceover", false) { playAudio() }
-        playButton.isEnabled = false
+        playButton.isEnabled = audioUri != null && durationMs > 0
         body.addView(playButton, params())
         gap(body, 18)
+        heading(body, "VOICE TRANSCRIPT")
+        notes = EditText(this).apply {
+            hint = "Paste the voiceover transcript here. Automatic speech-to-text is not connected yet."
+            minLines = 6
+            setPadding(14, 14, 14, 14)
+            background = roundedBackground(Color.WHITE, 16, Color.rgb(225, 229, 241))
+        }
+        body.addView(notes, params())
+        style = spinner(listOf("2D Professional Cartoon", "2D Cinematic Cartoon", "2D Storybook Illustration", "2D Bold Outline Cartoon"))
+        ratio = spinner(listOf("9:16 — Shorts / Reels", "16:9 — YouTube", "1:1 — Square"))
+        title = EditText(this).apply { setText("Voice Analysis Project"); visibility = View.GONE }
+        mode = spinner(listOf("AI Automatic Character Only"))
+        status = label("Select a voiceover and add its transcript.", 13, Color.GRAY)
+        body.addView(button("ANALYZE VOICE & CREATE SCENE PLAN", true) { planScenes() }, params())
+        planButton = body.getChildAt(body.childCount - 1) as Button
+        scenePlanInfo = label("Your scene analysis will appear here.", 13, Color.DKGRAY).apply {
+            setPadding(14, 14, 14, 14)
+            background = roundedBackground(Color.WHITE, 16, Color.rgb(226, 230, 242))
+        }
+        body.addView(scenePlanInfo, params())
+        body.addView(status, params())
+        setContentView(root)
+    }
 
-        heading(body, "2. ANIMATION STYLE")
+    private fun showGenerateVideo() {
+        val (root, body) = makePage()
+        addBack(body)
+        addHero(body, "WORKSPACE 02", "GENERATE AI VIDEO", "Build your 2D cartoon project and create its AI storyboard.")
+        heading(body, "PROJECT DETAILS")
+        title = EditText(this).apply {
+            hint = "Project title"
+            setSingleLine(true)
+            setPadding(14, 12, 14, 12)
+            background = roundedBackground(Color.WHITE, 14, Color.rgb(225, 229, 241))
+        }
+        body.addView(title, params())
+        notes = EditText(this).apply {
+            hint = "Write your complete story or video prompt..."
+            minLines = 5
+            setPadding(14, 14, 14, 14)
+            background = roundedBackground(Color.WHITE, 16, Color.rgb(225, 229, 241))
+        }
+        body.addView(notes, params())
+        gap(body, 14)
+        heading(body, "ANIMATION STYLE")
         style = spinner(listOf("2D Professional Cartoon", "2D Cinematic Cartoon", "2D Storybook Illustration", "2D Bold Outline Cartoon"))
         body.addView(style, params())
-        gap(body, 18)
-
-        heading(body, "3. CHARACTER GENERATION")
+        gap(body, 14)
+        heading(body, "CHARACTER MODE")
         mode = spinner(listOf("Both — AI + Uploaded Character", "AI Automatic Character Only", "Uploaded Character Only"))
         body.addView(mode, params())
         body.addView(button("Upload Character Reference Image", false) { imagePicker.launch(arrayOf("image/*")) }, params())
-        imageInfo = label("No character image selected", 13, Color.GRAY); body.addView(imageInfo)
-        body.addView(label("Both mode requires an uploaded reference image. AI-created character generation will be connected through the backend in a later stage.", 12, Color.DKGRAY))
-        mode.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { refreshSave() }
-        }
-        gap(body, 18)
-
-        heading(body, "4. VIDEO SETTINGS")
-        title = EditText(this).apply { hint = "Project title"; setSingleLine(true); setBackgroundColor(Color.WHITE) }
-        body.addView(title, params())
+        imageInfo = label(if (imageUri == null) "No character image selected" else "Character reference selected", 13, Color.GRAY)
+        body.addView(imageInfo, params())
+        gap(body, 14)
+        heading(body, "VIDEO FORMAT")
         ratio = spinner(listOf("9:16 — Shorts / Reels", "16:9 — YouTube", "1:1 — Square"))
         body.addView(ratio, params())
-        notes = EditText(this).apply { hint = "Write your complete story here (required for AI scene planning)"; minLines = 4; setBackgroundColor(Color.WHITE) }
-        body.addView(notes, params())
-        planButton = button("Create AI Scene Plan", true) { planScenes() }
+        gap(body, 14)
+        heading(body, "VOICEOVER (OPTIONAL)")
+        body.addView(button("Select MP3 / WAV", false) { audioPicker.launch(arrayOf("audio/*")) }, params())
+        audioInfo = label(if (audioUri == null) "No audio selected" else "Voiceover selected", 13, Color.GRAY)
+        body.addView(audioInfo, params())
+        durationInfo = label(if (durationMs > 0) "Duration: " + String.format(Locale.US, "%02d:%02d", durationMs / 60000, (durationMs / 1000) % 60) else "Duration: —", 13, Color.GRAY)
+        body.addView(durationInfo, params())
+        gap(body, 14)
+        planButton = button("GENERATE AI VIDEO STORYBOARD", true) { planScenes() }
         body.addView(planButton, params())
-        scenePlanInfo = label("AI scene plan will appear here.", 13, Color.DKGRAY)
-        scenePlanInfo.setPadding(14, 14, 14, 14)
-        scenePlanInfo.background = roundedBackground(Color.WHITE, 16, Color.rgb(226, 230, 242))
-        body.addView(scenePlanInfo, params())
-        gap(body, 18)
-
-        heading(body, "5. SAVE PROJECT")
-        body.addView(label("Project settings are saved locally. AI scene planning connects to the secure cloud backend. Character generation, animation, lip sync and MP4 export are separate stages and are not active yet.", 13, Color.rgb(100, 70, 25)))
-        saveButton = button("Save Animation Project", true) { saveProject() }
-        saveButton.isEnabled = false
-        body.addView(saveButton, params())
-        status = label("Select a voiceover to begin.", 13, Color.GRAY); body.addView(status)
-        body.addView(label("CARTOON AUDIO STUDIO  •  ANDROID", 11, Color.rgb(130, 137, 158)).apply {
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, 18, 0, 8)
-        })
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
-        } catch (error: Throwable) {
-            val details = android.util.Log.getStackTraceString(error)
-            android.util.Log.e("CartoonAudioStudio", "STARTUP_CRASH", error)
-            val crashView = TextView(this).apply {
-                text = "Cartoon Audio Studio startup error\\n\\n" + error.javaClass.name + ": " + (error.message ?: "No message") + "\\n\\n" + details
-                textSize = 13f
-                setTextColor(Color.BLACK)
-                setPadding(24, 24, 24, 24)
-                setBackgroundColor(Color.WHITE)
-            }
-            setContentView(ScrollView(this).apply { addView(crashView) })
+        scenePlanInfo = label("AI storyboard output will appear here. Video rendering and MP4 export are not connected yet.", 13, Color.DKGRAY).apply {
+            setPadding(14, 14, 14, 14)
+            background = roundedBackground(Color.WHITE, 16, Color.rgb(226, 230, 242))
         }
+        body.addView(scenePlanInfo, params())
+        status = label("Ready to create your project.", 13, Color.GRAY)
+        body.addView(status, params())
+        gap(body, 12)
+        saveButton = button("SAVE PROJECT ON THIS DEVICE", false) { saveProject() }
+        body.addView(saveButton, params())
+        saveButton.isEnabled = true
+        mode.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                imageInfo.visibility = if (position == 1) View.GONE else View.VISIBLE
+            }
+        }
+        setContentView(root)
     }
-
 
     private fun planScenes() {
         val story = notes.text.toString().trim()
