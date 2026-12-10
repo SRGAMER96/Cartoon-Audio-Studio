@@ -56,20 +56,37 @@ class MainActivity : ComponentActivity() {
         try {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 18, 18, 24)
-            setBackgroundColor(Color.rgb(245, 247, 255))
+            setPadding(16, 16, 16, 28)
+            setBackgroundColor(Color.rgb(244, 246, 252))
         }
         val scroll = ScrollView(this)
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(body)
-        body.addView(label("🎬 CARTOON AUDIO STUDIO", 22, Color.WHITE).apply {
-            setPadding(16, 20, 16, 20)
-            setBackgroundColor(Color.rgb(30, 39, 86))
-        }, params())
-        gap(body, 14)
-        body.addView(label("2D Professional Cartoon Studio", 21, Color.rgb(30, 35, 70)))
-        body.addView(label("Prepare your voiceover and character references.", 14, Color.DKGRAY))
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 22, 20, 22)
+            background = roundedGradient(intArrayOf(Color.rgb(35, 47, 112), Color.rgb(103, 68, 214)), 24)
+        }
+        hero.addView(label("CREATOR WORKSPACE", 12, Color.rgb(218, 224, 255)).apply {
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.12f
+        })
+        hero.addView(label("Cartoon Audio Studio", 25, Color.WHITE).apply {
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, 8, 0, 4)
+        })
+        hero.addView(label("Turn your voiceover into a 2D animated story.", 14, Color.rgb(235, 237, 255)))
+        hero.addView(label("PROJECT SETUP  •  2D CARTOON  •  VERTICAL VIDEO", 10, Color.rgb(218, 224, 255)).apply {
+            setPadding(0, 16, 0, 0)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        body.addView(hero, params())
         gap(body, 18)
+        body.addView(label("Create a new project", 22, Color.rgb(28, 35, 73)).apply {
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        body.addView(label("Set up your audio, character and scene plan in a few steps.", 14, Color.rgb(103, 110, 133)))
+        gap(body, 16)
 
         heading(body, "1. VOICEOVER")
         body.addView(button("Select MP3 / WAV", true) { audioPicker.launch(arrayOf("audio/*")) }, params())
@@ -107,8 +124,8 @@ class MainActivity : ComponentActivity() {
         planButton = button("Create AI Scene Plan", true) { planScenes() }
         body.addView(planButton, params())
         scenePlanInfo = label("AI scene plan will appear here.", 13, Color.DKGRAY)
-        scenePlanInfo.setPadding(10, 12, 10, 12)
-        scenePlanInfo.setBackgroundColor(Color.WHITE)
+        scenePlanInfo.setPadding(14, 14, 14, 14)
+        scenePlanInfo.background = roundedBackground(Color.WHITE, 16, Color.rgb(226, 230, 242))
         body.addView(scenePlanInfo, params())
         gap(body, 18)
 
@@ -118,7 +135,10 @@ class MainActivity : ComponentActivity() {
         saveButton.isEnabled = false
         body.addView(saveButton, params())
         status = label("Select a voiceover to begin.", 13, Color.GRAY); body.addView(status)
-        body.addView(label("Version 1.1.0 • Android MVP", 12, Color.GRAY))
+        body.addView(label("CARTOON AUDIO STUDIO  •  ANDROID", 11, Color.rgb(130, 137, 158)).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, 18, 0, 8)
+        })
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         } catch (error: Throwable) {
@@ -278,20 +298,42 @@ class MainActivity : ComponentActivity() {
 
     private fun spinner(items: List<String>) = Spinner(this).apply {
         adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, items)
-        setBackgroundColor(Color.WHITE)
+        background = roundedBackground(Color.WHITE, 14, Color.rgb(225, 229, 241))
+        setPadding(12, 8, 12, 8)
     }
     private fun label(text: String, size: Int, color: Int) = TextView(this).apply {
         this.text = text; textSize = size.toFloat(); setTextColor(color); setPadding(2, 7, 2, 7)
     }
     private fun heading(parent: LinearLayout, text: String) {
-        parent.addView(label(text, 14, Color.rgb(95, 72, 205)).apply { setTypeface(null, android.graphics.Typeface.BOLD) })
+        parent.addView(label(text.uppercase(Locale.US), 13, Color.rgb(77, 70, 164)).apply {
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(12, 11, 12, 11)
+            background = roundedBackground(Color.rgb(235, 235, 255), 12, Color.TRANSPARENT)
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
     }
     private fun button(text: String, primary: Boolean, action: () -> Unit) = Button(this).apply {
-        this.text = text; isAllCaps = false; minimumHeight = 52
-        setTextColor(if (primary) Color.WHITE else Color.rgb(49, 43, 94))
-        setBackgroundColor(if (primary) Color.rgb(104, 76, 232) else Color.rgb(226, 222, 255))
+        this.text = text
+        isAllCaps = false
+        textSize = 15f
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        minimumHeight = 54
+        setPadding(16, 12, 16, 12)
+        setTextColor(if (primary) Color.WHITE else Color.rgb(65, 59, 125))
+        background = if (primary) roundedGradient(intArrayOf(Color.rgb(104, 75, 231), Color.rgb(75, 95, 224)), 16)
+                    else roundedBackground(Color.rgb(232, 230, 255), 16, Color.TRANSPARENT)
+        elevation = if (primary) 3f else 0f
         setOnClickListener { action() }
     }
+    private fun roundedBackground(color: Int, radius: Int, stroke: Int) =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius * resources.displayMetrics.density
+            if (stroke != Color.TRANSPARENT) setStroke((1 * resources.displayMetrics.density).toInt(), stroke)
+        }
+    private fun roundedGradient(colors: IntArray, radius: Int) =
+        android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, colors
+        ).apply { cornerRadius = radius * resources.displayMetrics.density }
     private fun params() = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 6 }
     private fun gap(parent: LinearLayout, height: Int) {
         parent.addView(View(this), LinearLayout.LayoutParams(1, (height * resources.displayMetrics.density).toInt()))
