@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 app = FastAPI(
     title="Cartoon Audio Studio API",
-    version="0.2.0",
+    version="0.3.0",
     description="AI planning backend for Cartoon Audio Studio."
 )
 
@@ -19,6 +19,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
+
 class ScenePlanRequest(BaseModel):
     story: str = Field(min_length=3, max_length=12000)
     voiceover_transcript: str = Field(default="", max_length=20000)
@@ -27,44 +28,67 @@ class ScenePlanRequest(BaseModel):
     animation_style: str = Field(default="2D Professional Cartoon", max_length=100)
     character_description: str = Field(default="", max_length=2000)
 
-def aiml_config():
-    key = os.getenv("AIML_API_KEY", "").strip()
-    base = os.getenv("AIML_API_BASE_URL", "https://api.aimlapi.com/v1").strip().rstrip("/")
-    model = os.getenv("AIML_CHAT_MODEL", "gpt-4o-mini").strip()
-    return key, base, model
+
+def ai_config():
+    provider = os.getenv("AI_PROVIDER", "meta").strip().lower()
+    if provider == "meta":
+        key = os.getenv("META_MODEL_API_KEY", "").strip()
+        base = os.getenv("META_MODEL_API_BASE_URL", "https://api.meta.ai/v1").strip().rstrip("/")
+        model = os.getenv("META_CHAT_MODEL", "muse-spark-1.3").strip()
+        return provider, key, base, model
+    if provider in ("aimlapi", "aiml"):
+        key = os.getenv("AIML_API_KEY", "").strip()
+        base = os.getenv("AIML_API_BASE_URL", "https://api.aimlapi.com/v1").strip().rstrip("/")
+        model = os.getenv("AIML_CHAT_MODEL", "gpt-4o-mini").strip()
+        return "aimlapi", key, base, model
+    return provider, "", "", ""
+
+
+def provider_message(provider):
+    if provider == "meta":
+        return "Add META_MODEL_API_KEY in Render environment settings."
+    if provider == "aimlapi":
+        return "Add AIML_API_KEY in Render environment settings."
+    return "Set AI_PROVIDER to meta or aimlapi."
+
 
 @app.get("/")
 def root():
-    key, _, _ = aiml_config()
+    provider, key, _, model = ai_config()
     return {
         "name": "Cartoon Audio Studio API",
         "status": "online",
         "api_version": app.version,
-        "ai_provider": "aimlapi" if key else None,
-        "ai_features": "chat_scene_planning" if key else "not_configured"
+        "ai_provider": provider if key else None,
+        "ai_features": "chat_scene_planning" if key else "not_configured",
+        "chat_model": model if key else None
     }
+
 
 @app.get("/health")
 def health():
     return {"status": "healthy"}
 
+
 @app.get("/api/v1/status")
 def status():
-    key, base, model = aiml_config()
+    provider, key, base, model = ai_config()
     return {
         "backend": "ready",
-        "ai_provider": "aimlapi" if key else None,
-        "ai_chat_configured": bool(key and model),
+        "ai_provider": provider if key else None,
+        "ai_chat_configured": bool(key and base and model),
         "chat_model": model if key else None,
         "api_base_configured": bool(base),
-        "message": "AIMLAPI chat integration configured." if key else "Add AIML_API_KEY in Render environment settings."
+        "message": "AI provider configured." if key else provider_message(provider)
     }
+
 
 @app.post("/api/v1/scenes/plan")
 async def plan_scenes(request: ScenePlanRequest):
-    key, base, model = aiml_config()
+    provider, key, base, model = ai_config()
     if not key:
-        raise HTTPException(status_code=503, detail="AIML_API_KEY is missing from Render environment.")
+        raise HTTPException(status_code=503, detail=f"AI provider key is missing. {provider_message(provider)}")
+
     prompt = f"""
 Create a production-ready scene plan for a 2D animated cartoon video.
 Return valid JSON only, with this shape:
@@ -98,41 +122,95 @@ Character description: {request.character_description or "Create an original cha
     payload = {
         "model": model,
         "messages": [
-            {"role": "system", "content": "You are a professional 2D animation director and storyboard artist. Follow the requested JSON schema exactly."},
+            {
+                "role": "system",
+                "content": "You are a professional 2D animation director and storyboard artist. Follow the requested JSON schema exactly."
+            },
             {"role": "user", "content": prompt}
         ],
         "temperature": 0.4
     }
+
     try:
         async with httpx.AsyncClient(timeout=90.0) as client:
             response = await client.post(
                 f"{base}/chat/completions",
-                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                headers={
+                    "Authorization": f"Bearer {key}",
+                    "Content-Type": "application/json"
+                },
                 json=payload
             )
-        if response.status_code in (401, 403):
-            raise HTTPException(status_code=402, detail="AIMLAPI rejected the request because the API key is invalid or the account has insufficient credits. Check the provider account billing and API key.")
+
+        if response.status_code == 401:
+            raise HTTPException(
+                status_code=401,
+                detail=f"{provider} rejected the API key. Check the key in Render environment settings."
+            )
+        if response.status_code == 403:
+            raise HTTPException(
+                status_code=403,
+                detail=f"{provider} denied access. Check team permissions, model access, and billing."
+            )
+        if response.status_code == 429:
+            raise HTTPException(
+                status_code=429,
+                detail=f"{provider} rate limit or usage quota reached. Check the provider account."
+            )
         if response.status_code >= 400:
-            raise HTTPException(status_code=502, detail=f"AIMLAPI request failed ({response.status_code}): {response.text[:1200]}")
+            raise HTTPException(
+                status_code=502,
+                detail=f"{provider} request failed ({response.status_code}): {response.text[:1000]}"
+            )
+
         data = response.json()
         content = data["choices"][0]["message"]["content"]
         if isinstance(content, list):
-            content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+            content = "".join(
+                part.get("text", "")
+                for part in content
+                if isinstance(part, dict)
+            )
+        if not isinstance(content, str):
+            raise ValueError("Unexpected message content type")
+
+        cleaned = content.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.split("\n", 1)[-1]
+            if cleaned.endswith("```"):
+                cleaned = cleaned[:-3].strip()
+            if cleaned.lower().startswith("json"):
+                cleaned = cleaned[4:].strip()
+
         try:
-            plan = json.loads(content)
-        except (TypeError, json.JSONDecodeError):
+            plan = json.loads(cleaned)
+        except json.JSONDecodeError:
             plan = {"raw_plan": content}
-        return {"status": "success", "provider": "aimlapi", "model": model, "plan": plan}
+
+        return {
+            "status": "success",
+            "provider": provider,
+            "model": model,
+            "plan": plan
+        }
+
     except HTTPException:
         raise
     except (httpx.TimeoutException, httpx.RequestError) as exc:
-        raise HTTPException(status_code=504, detail=f"AI provider connection error: {str(exc)[:300]}")
+        raise HTTPException(
+            status_code=504,
+            detail=f"AI provider connection error: {str(exc)[:300]}"
+        )
     except (KeyError, IndexError, TypeError, ValueError):
-        raise HTTPException(status_code=502, detail="AIMLAPI returned an unexpected response format.")
+        raise HTTPException(
+            status_code=502,
+            detail=f"{provider} returned an unexpected response format."
+        )
+
 
 @app.post("/api/v1/characters/generate")
 def generate_character():
     raise HTTPException(
         status_code=501,
-        detail="Image generation is not connected yet. Configure a compatible AIMLAPI image model before enabling this endpoint."
+        detail="Image generation is not connected yet. Configure a compatible image-generation provider before enabling this endpoint."
     )
