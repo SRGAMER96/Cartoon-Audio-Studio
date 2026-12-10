@@ -27,6 +27,14 @@ class ScenePlanRequest(BaseModel):
     aspect_ratio: str = Field(default="9:16")
     animation_style: str = Field(default="2D Professional Cartoon", max_length=100)
     character_description: str = Field(default="", max_length=2000)
+    animation_type: str = Field(default="2D", max_length=40)
+    texture_quality: str = Field(default="Detailed", max_length=40)
+    render_quality: str = Field(default="Full HD", max_length=40)
+    lighting_style: str = Field(default="Cinematic", max_length=60)
+    camera_motion: str = Field(default="Professional Dynamic", max_length=60)
+    frame_rate: int = Field(default=30, ge=12, le=60)
+    project_id: str = Field(default="", max_length=100)
+    user_id: str = Field(default="", max_length=100)
 
 
 def ai_config():
@@ -83,6 +91,48 @@ def status():
     }
 
 
+async def cloud_data_request(path, method="GET", payload=None, query=None):
+    base = os.getenv("CLOUD_DATA_API_URL", "").strip().rstrip("/")
+    token = os.getenv("CLOUD_DATA_API_TOKEN", "").strip()
+    if not base or not token:
+        return None
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        response = await client.request(
+            method, base + path, params=query,
+            headers={"X-App-Token": token, "Content-Type": "application/json"},
+            json=payload
+        )
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail="Cloud database request failed.")
+    return response.json()
+
+
+@app.post("/api/v1/projects")
+async def save_project(payload: dict):
+    try:
+        result = await cloud_data_request("/v1/projects", "POST", payload)
+        if result is None:
+            raise HTTPException(status_code=503, detail="Cloud database is not configured.")
+        return result
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="Could not save project to cloud database.")
+
+
+@app.get("/api/v1/projects")
+async def list_projects(user_id: str):
+    try:
+        result = await cloud_data_request("/v1/projects", "GET", query={"user_id": user_id})
+        if result is None:
+            raise HTTPException(status_code=503, detail="Cloud database is not configured.")
+        return result
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="Could not load projects from cloud database.")
+
+
 @app.post("/api/v1/scenes/plan")
 async def plan_scenes(request: ScenePlanRequest):
     provider, key, base, model = ai_config()
@@ -90,7 +140,7 @@ async def plan_scenes(request: ScenePlanRequest):
         raise HTTPException(status_code=503, detail=f"AI provider key is missing. {provider_message(provider)}")
 
     prompt = f"""
-Create a production-ready scene plan for a 2D animated cartoon video.
+Create a production-ready scene plan for a professional animated video. Support both 2D cartoon and 3D Pixar-style animation as requested.
 Return valid JSON only, with this shape:
 {{
   "title": "string",
@@ -110,7 +160,7 @@ Return valid JSON only, with this shape:
     }}
   ]
 }}
-Rules: Keep the same character appearance in every scene. Split narration in chronological order. Scene durations must approximately add up to target duration. Do not claim to render images or video. Avoid subtitles and on-screen text unless the story requires them.
+Rules: Follow the requested animation type exactly. For 3D Pixar-style, describe polished 3D modeling, expressive facial animation, detailed materials and cinematic depth. For 2D, describe clean professional 2D illustration and consistent linework. Keep the same character appearance in every scene. Split narration in chronological order. Scene durations must approximately add up to target duration. Do not claim to render images or video. Avoid subtitles and on-screen text unless the story requires them.
 
 Story: {request.story}
 Voiceover transcript: {request.voiceover_transcript or "Not provided"}
@@ -118,13 +168,19 @@ Target duration: {request.target_duration_seconds} seconds
 Aspect ratio: {request.aspect_ratio}
 Animation style: {request.animation_style}
 Character description: {request.character_description or "Create an original character suitable for the story."}
+Animation type: {request.animation_type}
+Texture quality: {request.texture_quality}
+Render quality target: {request.render_quality}
+Lighting: {request.lighting_style}
+Camera movement: {request.camera_motion}
+Frame rate target: {request.frame_rate} FPS
 """
     payload = {
         "model": model,
         "messages": [
             {
                 "role": "system",
-                "content": "You are a professional 2D animation director and storyboard artist. Follow the requested JSON schema exactly."
+                "content": "You are a professional animation director and storyboard artist for both 2D and 3D productions. Follow the requested JSON schema exactly."
             },
             {"role": "user", "content": prompt}
         ],
@@ -187,10 +243,21 @@ Character description: {request.character_description or "Create an original cha
         except json.JSONDecodeError:
             plan = {"raw_plan": content}
 
+        saved_to_cloud = False
+        if request.project_id and request.user_id:
+            try:
+                cloud_result = await cloud_data_request("/v1/plans", "POST", {
+                    "project_id": request.project_id, "user_id": request.user_id,
+                    "provider": provider, "model": model, "plan": plan
+                })
+                saved_to_cloud = cloud_result is not None
+            except Exception:
+                saved_to_cloud = False
         return {
             "status": "success",
             "provider": provider,
             "model": model,
+            "cloud_saved": saved_to_cloud,
             "plan": plan
         }
 
